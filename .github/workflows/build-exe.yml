@@ -2,7 +2,8 @@ name: Build Installer Windows (.exe) Classroom AI
 
 on:
   push:
-    branches: [ "main", "master" ]
+    branches:
+      - "**"
   workflow_dispatch:
 
 jobs:
@@ -95,7 +96,7 @@ jobs:
             "description": "Aplikasi Desktop Manajemen Classroom AI - SMKN 1 Purwoasri",
             "main": "main.js",
             "scripts": {
-              "build": "electron-builder --win"
+              "build": "electron-builder --win --publish never"
             },
             "devDependencies": {
               "electron": "^31.3.1",
@@ -104,6 +105,7 @@ jobs:
             "build": {
               "appId": "id.sch.smkn1purwoasri.classroomai.desktop",
               "productName": "Manajemen Classroom AI",
+              "publish": null,
               "directories": {
                 "buildResources": "build",
                 "output": "dist"
@@ -195,7 +197,7 @@ jobs:
           });
           EOF
 
-     - name: Install Dependencies & Build Windows Installer (.exe)
+      - name: Install Dependencies & Build Windows Installer (.exe)
         shell: bash
         run: |
           npm install
@@ -207,5 +209,4 @@ jobs:
           name: Installer-Windows-Manajemen-Classroom-AI
           path: |
             dist/*Setup*.exe
-            dist/*.exe
             dist/*.exe
