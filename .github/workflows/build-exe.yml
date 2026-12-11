@@ -24,6 +24,7 @@ jobs:
           python-version: '3.11'
 
       - name: Buat Aplikasi Electron & Ikon Classroom + Logo SMK
+        shell: bash
         run: |
           pip install pillow requests
 
@@ -195,6 +196,7 @@ jobs:
           EOF
 
       - name: Install Dependencies & Build Windows Installer (.exe)
+        shell: bash
         run: |
           npm install
           npm run build
