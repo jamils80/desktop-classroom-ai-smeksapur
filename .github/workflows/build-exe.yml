@@ -1,1 +1,208 @@
-.github/workflows/build-exe.yml
+name: Build Installer Windows (.exe) Classroom AI
+
+on:
+  push:
+    branches: [ "main", "master" ]
+  workflow_dispatch:
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Setup Python untuk Pembuatan Ikon Gabungan (.ico)
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Buat Aplikasi Electron & Ikon Classroom + Logo SMK
+        run: |
+          pip install pillow requests
+
+          python - << 'PY'
+          import os, io, requests
+          from PIL import Image, ImageDraw
+
+          os.makedirs("build", exist_ok=True)
+          size = 256
+          img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+          draw = ImageDraw.Draw(img)
+
+          # 1. Latar Belakang Biru Tua Sudut Membulat
+          draw.rounded_rectangle([(8, 8), (248, 248)], radius=48, fill="#0D6EFD")
+
+          # 2. Papan Tulis Hijau Google Classroom Berbingkai Emas
+          draw.rounded_rectangle([(26, 46), (230, 210)], radius=18, fill="#198754", outline="#FACC15", width=8)
+
+          # 3. Penanda Kapur Putih di Bawah Papan
+          draw.rectangle([(150, 194), (204, 203)], fill="#FFFFFF")
+
+          # 4. Bintang Kilau AI di Pojok Kanan Atas
+          star = [
+              (210, 20), (216, 38), (234, 44), (216, 50),
+              (210, 68), (204, 50), (186, 44), (204, 38)
+          ]
+          draw.polygon(star, fill="#FACC15")
+
+          # 5. Muat Logo SMKN 1 Purwoasri (dari folder assets/ atau Google Drive)
+          logo = None
+          if os.path.exists("assets"):
+              for fname in os.listdir("assets"):
+                  if fname.lower().endswith((".png", ".jpg", ".jpeg")):
+                      logo = Image.open(os.path.join("assets", fname)).convert("RGBA")
+                      break
+
+          if logo is None:
+              urls = [
+                  "https://drive.google.com/thumbnail?id=1KZZymSyz_c9hLLoV2Rcx5_VrabMre6Db&sz=w512",
+                  "https://drive.google.com/uc?export=download&id=1KZZymSyz_c9hLLoV2Rcx5_VrabMre6Db"
+              ]
+              for u in urls:
+                  try:
+                      r = requests.get(u, headers={"User-Agent": "Mozilla/5.0"}, timeout=15)
+                      if r.status_code == 200 and (r.content[:8] == b'\x89PNG\r\n\x1a\n' or r.content[:2] == b'\xff\xd8'):
+                          logo = Image.open(io.BytesIO(r.content)).convert("RGBA")
+                          break
+                  except Exception:
+                      pass
+
+          if logo is not None:
+              logo.thumbnail((116, 116), Image.Resampling.LANCZOS)
+              lx = (size - logo.width) // 2
+              ly = (size - logo.height) // 2
+              img.paste(logo, (lx, ly), logo)
+
+          # Simpan ke format multi-size .ico Windows & .png
+          img.save("build/icon.png", format="PNG")
+          img.save("build/icon.ico", format="ICO", sizes=[(256, 256), (128, 128), (64, 64), (48, 48), (32, 32), (16, 16)])
+          print("Ikon build/icon.ico berhasil dibuat!")
+          PY
+
+          # 6. Buat package.json
+          cat << 'EOF' > package.json
+          {
+            "name": "manajemen-classroom-ai-smeksapur",
+            "version": "1.0.0",
+            "description": "Aplikasi Desktop Manajemen Classroom AI - SMKN 1 Purwoasri",
+            "main": "main.js",
+            "scripts": {
+              "build": "electron-builder --win"
+            },
+            "devDependencies": {
+              "electron": "^31.3.1",
+              "electron-builder": "^24.13.3"
+            },
+            "build": {
+              "appId": "id.sch.smkn1purwoasri.classroomai.desktop",
+              "productName": "Manajemen Classroom AI",
+              "directories": {
+                "buildResources": "build",
+                "output": "dist"
+              },
+              "win": {
+                "target": [
+                  {
+                    "target": "nsis",
+                    "arch": ["x64"]
+                  },
+                  {
+                    "target": "portable",
+                    "arch": ["x64"]
+                  }
+                ],
+                "icon": "build/icon.ico"
+              },
+              "nsis": {
+                "oneClick": false,
+                "allowToChangeInstallationDirectory": true,
+                "createDesktopShortcut": true,
+                "createStartMenuShortcut": true,
+                "shortcutName": "Manajemen Classroom AI"
+              }
+            }
+          }
+          EOF
+
+          # 7. Buat main.js (Jendela Aplikasi Desktop & Dukungan Login Google)
+          cat << 'EOF' > main.js
+          const { app, BrowserWindow, Menu, shell } = require('electron');
+          const path = require('path');
+
+          const TARGET_URL = 'https://jamils80.github.io/manajemen-classroom-ai/';
+
+          function createWindow() {
+            const win = new BrowserWindow({
+              width: 1280,
+              height: 800,
+              minWidth: 960,
+              minHeight: 600,
+              title: 'Manajemen Classroom AI - SMKN 1 Purwoasri',
+              icon: path.join(__dirname, 'build', 'icon.ico'),
+              autoHideMenuBar: true,
+              webPreferences: {
+                nodeIntegration: false,
+                contextIsolation: true
+              }
+            });
+
+            // Gunakan User-Agent Chrome standar agar Google OAuth (@belajar.id) tidak diblokir
+            const chromeUA = win.webContents.getUserAgent().replace(/Electron\/[0-9.]+\s/, '');
+            win.webContents.setUserAgent(chromeUA);
+
+            Menu.setApplicationMenu(null);
+            win.loadURL(TARGET_URL);
+
+            // Izinkan popup login Google OAuth tetap terbuka di jendela aplikasi
+            win.webContents.setWindowOpenHandler(({ url }) => {
+              if (
+                url.startsWith('https://accounts.google.com') ||
+                url.startsWith('https://jamils80.github.io') ||
+                url.startsWith('https://classroom.google.com')
+              ) {
+                return {
+                  action: 'allow',
+                  overrideBrowserWindowOptions: {
+                    width: 520,
+                    height: 680,
+                    autoHideMenuBar: true,
+                    icon: path.join(__dirname, 'build', 'icon.ico')
+                  }
+                };
+              }
+              shell.openExternal(url);
+              return { action: 'deny' };
+            });
+          }
+
+          app.whenReady().then(() => {
+            createWindow();
+            app.on('activate', () => {
+              if (BrowserWindow.getAllWindows().length === 0) createWindow();
+            });
+          });
+
+          app.on('window-all-closed', () => {
+            if (process.platform !== 'darwin') app.quit();
+          });
+          EOF
+
+      - name: Install Dependencies & Build Windows Installer (.exe)
+        run: |
+          npm install
+          npm run build
+
+      - name: Upload Installer Windows (.exe)
+        uses: actions/upload-artifact@v4
+        with:
+          name: Installer-Windows-Manajemen-Classroom-AI
+          path: |
+            dist/*Setup*.exe
+            dist/*.exe
