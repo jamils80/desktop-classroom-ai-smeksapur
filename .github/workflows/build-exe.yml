@@ -195,11 +195,11 @@ jobs:
           });
           EOF
 
-      - name: Install Dependencies & Build Windows Installer (.exe)
+     - name: Install Dependencies & Build Windows Installer (.exe)
         shell: bash
         run: |
           npm install
-          npm run build
+          npx electron-builder --win --publish never
 
       - name: Upload Installer Windows (.exe)
         uses: actions/upload-artifact@v4
@@ -207,4 +207,5 @@ jobs:
           name: Installer-Windows-Manajemen-Classroom-AI
           path: |
             dist/*Setup*.exe
+            dist/*.exe
             dist/*.exe
